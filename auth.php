@@ -14,15 +14,28 @@ function default_role_permissions(){
             'products.manage',
             'stocks.view',
             'stocks.manage',
+            'customers.view',
+            'customers.manage',
+            'stores.view',
+            'stores.manage',
+            'suppliers.view',
+            'suppliers.manage',
+            'staff.view',
+            'staff.manage',
             'sales.view',
             'sales.manage',
-            'reports.view'
+            'reports.view',
+            'reports.analytics',
+            'settings.manage'
         ),
         'user' => array(
             'dashboard.view',
             'sales.view',
             'sales.manage',
-            'reports.view_own'
+            'reports.view_own',
+            'customers.view',
+            'stores.view',
+            'suppliers.view'
         )
     );
 }

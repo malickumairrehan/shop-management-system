@@ -575,74 +575,260 @@ Class Actions extends DBConnection{
         }
         return json_encode($resp);
     }
-    function save_transaction(){
-        extract($_POST);
-        $data = "";
-        $receipt_no = time();
-        $i = 0;
+    protected function generate_receipt_no(){
+        $receipt_no = (string) time();
+        $suffix = 0;
         while(true){
-            $i++;
-            $chk = $this->db->query("SELECT count(transaction_id) `count` FROM `transaction_list` where receipt_no = '{$receipt_no}' ")->fetch_array()['count'];
-            if($chk > 0){
-                $receipt_no = time().$i;
-            }else{
-                break;
+            $check_stmt = $this->db->prepare("SELECT COUNT(transaction_id) as total FROM `transaction_list` WHERE `receipt_no` = ?");
+            if(!$check_stmt){
+                return $receipt_no;
             }
-        }
-        $_POST['receipt_no'] = $receipt_no;
-        $_POST['user_id'] = $_SESSION['user_id'];
-        foreach($_POST as $k => $v){
-            if(!in_array($k,array('id')) && !is_array($_POST[$k])){
-                $v = addslashes(trim($v));
-            if(empty($id)){
-                $cols[] = "`{$k}`";
-                $vals[] = "'{$v}'";
-            }else{
-                if(!empty($data)) $data .= ", ";
-                $data .= " `{$k}` = '{$v}' ";
+            $check_stmt->bind_param('s', $receipt_no);
+            $check_stmt->execute();
+            $result = $check_stmt->get_result();
+            $exists = $result ? (int) $result->fetch_assoc()['total'] : 0;
+            $check_stmt->close();
+            if($exists <= 0){
+                return $receipt_no;
             }
+            $suffix++;
+            $receipt_no = (string) time() . $suffix;
+        }
+    }
+    protected function get_customer_available_points($customer_id){
+        $stmt = $this->db->prepare("SELECT COALESCE(SUM(points), 0) as total_points FROM loyalty_points WHERE customer_id = ?");
+        if(!$stmt){
+            return 0;
+        }
+        $stmt->bind_param('i', $customer_id);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $points = $result ? (float) $result->fetch_assoc()['total_points'] : 0;
+        $stmt->close();
+        return $points > 0 ? $points : 0;
+    }
+    protected function adjust_store_inventory($store_id, $product_id, $quantity_change){
+        $stmt = $this->db->prepare("SELECT inventory_id, quantity, reorder_level FROM store_inventory WHERE store_id = ? AND product_id = ? LIMIT 1");
+        if(!$stmt){
+            return array('status' => false, 'msg' => 'Unable to validate store inventory.');
+        }
+        $stmt->bind_param('ii', $store_id, $product_id);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $inventory = $result ? $result->fetch_assoc() : null;
+        $stmt->close();
+
+        if(!$inventory){
+            return array('status' => false, 'msg' => 'Selected store inventory record was not found.');
+        }
+
+        $new_quantity = (float) $inventory['quantity'] + (float) $quantity_change;
+        if($new_quantity < 0){
+            return array('status' => false, 'msg' => 'Insufficient stock for one or more items in the selected store.');
+        }
+
+        $suggested = max(((float) $inventory['reorder_level']) - $new_quantity, 0);
+        $update_stmt = $this->db->prepare("UPDATE store_inventory SET quantity = ?, suggested_reorder_qty = ? WHERE inventory_id = ?");
+        if(!$update_stmt){
+            return array('status' => false, 'msg' => 'Unable to update store inventory.');
+        }
+        $inventory_id = (int) $inventory['inventory_id'];
+        $update_stmt->bind_param('ddi', $new_quantity, $suggested, $inventory_id);
+        $saved = $update_stmt->execute();
+        $update_stmt->close();
+
+        return $saved ? array('status' => true) : array('status' => false, 'msg' => 'Unable to update store inventory.');
+    }
+    function save_transaction(){
+        require_action_access('save_transaction');
+
+        $product_ids = isset($_POST['product_id']) && is_array($_POST['product_id']) ? $_POST['product_id'] : array();
+        $quantities = isset($_POST['quantity']) && is_array($_POST['quantity']) ? $_POST['quantity'] : array();
+        $prices = isset($_POST['price']) && is_array($_POST['price']) ? $_POST['price'] : array();
+        $subtotal = isset($_POST['subtotal']) ? (float) $_POST['subtotal'] : 0;
+        $discount_amount = isset($_POST['discount_amount']) ? (float) $_POST['discount_amount'] : 0;
+        $total = isset($_POST['total']) ? (float) $_POST['total'] : 0;
+        $tendered_amount = isset($_POST['tendered_amount']) ? (float) $_POST['tendered_amount'] : 0;
+        $change = isset($_POST['change']) ? (float) $_POST['change'] : 0;
+        $customer_id = isset($_POST['customer_id']) && $_POST['customer_id'] !== '' ? (int) $_POST['customer_id'] : null;
+        $store_id = isset($_POST['store_id']) ? (int) $_POST['store_id'] : 0;
+        $points_redeemed = isset($_POST['points_redeemed']) ? (float) $_POST['points_redeemed'] : 0;
+        $points_earned = isset($_POST['points_earned']) ? (float) $_POST['points_earned'] : 0;
+        $user_id = (int) $_SESSION['user_id'];
+
+        if($store_id <= 0){
+            return json_encode(array('status' => 'failed', 'msg' => 'Please select a valid store.'));
+        }
+        if(empty($product_ids) || count($product_ids) !== count($quantities) || count($product_ids) !== count($prices)){
+            return json_encode(array('status' => 'failed', 'msg' => 'Transaction items are invalid.'));
+        }
+        if($total < 0 || $subtotal < 0 || $discount_amount < 0){
+            return json_encode(array('status' => 'failed', 'msg' => 'Transaction totals are invalid.'));
+        }
+
+        if($customer_id){
+            $customer_stmt = $this->db->prepare("SELECT customer_id, status FROM customers WHERE customer_id = ? LIMIT 1");
+            if(!$customer_stmt){
+                return json_encode(array('status' => 'failed', 'msg' => 'Unable to validate customer.'));
             }
-        }
-        if(isset($cols) && isset($vals)){
-            $cols_join = implode(",",$cols);
-            $vals_join = implode(",",$vals);
-        }
-        if(empty($id)){
-            $sql = "INSERT INTO `transaction_list` ({$cols_join}) VALUES ($vals_join)";
+            $customer_stmt->bind_param('i', $customer_id);
+            $customer_stmt->execute();
+            $customer_result = $customer_stmt->get_result();
+            $customer = $customer_result ? $customer_result->fetch_assoc() : null;
+            $customer_stmt->close();
+            if(!$customer || (int) $customer['status'] !== 1){
+                return json_encode(array('status' => 'failed', 'msg' => 'Selected customer is invalid or inactive.'));
+            }
         }else{
-            $sql = "UPDATE `transaction_list` set {$data} where stock_id = '{$id}'";
+            $customer_id = null;
+            $points_redeemed = 0;
+            $points_earned = 0;
         }
-        
-        @$save = $this->db->query($sql);
-        if($save){
-            $resp['status']="success";
-            $_SESSION['flashdata']['type']="success";
-            if(empty($id))
-                $_SESSION['flashdata']['msg'] = "Transaction successfully saved.";
-            else
-                $_SESSION['flashdata']['msg'] = "Transaction successfully updated.";
-            if(empty($id))
-            $last_id = $this->db->insert_id;
-                $tid = empty($id) ? $last_id : $id;
-            $data ="";
-            foreach($product_id as $k => $v){
-                if(!empty($data)) $data .=",";
-                $data .= "('{$tid}','{$v}','{$quantity[$k]}','{$price[$k]}')";
+
+        $available_points = $customer_id ? $this->get_customer_available_points($customer_id) : 0;
+        if($points_redeemed > $available_points){
+            return json_encode(array('status' => 'failed', 'msg' => 'Redeemed loyalty points exceed the customer balance.'));
+        }
+
+        $line_items = array();
+        foreach($product_ids as $index => $product_id){
+            $product_id = (int) $product_id;
+            $quantity = isset($quantities[$index]) ? (float) $quantities[$index] : 0;
+            $price = isset($prices[$index]) ? (float) $prices[$index] : 0;
+            if($product_id <= 0 || $quantity <= 0 || $price < 0){
+                return json_encode(array('status' => 'failed', 'msg' => 'One or more transaction items are invalid.'));
             }
-            if(!empty($data))
-            $this->db->query("DELETE FROM transaction_items where transaction_id = '{$tid}'");
-            $sql = "INSERT INTO transaction_items (`transaction_id`,`product_id`,`quantity`,`price`) VALUES {$data}";
-            $save = $this->db->query($sql);
-            $resp['transaction_id'] = $tid;
-        }else{
-            $resp['status']="failed";
-            if(empty($id))
-                $resp['msg'] = "Saving New Transaction Failed.";
-            else
-                $resp['msg'] = "Updating Transaction Failed.";
-            $resp['error']=$this->db->error;
+
+            $inventory_stmt = $this->db->prepare("SELECT si.quantity, p.name FROM store_inventory si INNER JOIN product_list p ON p.product_id = si.product_id WHERE si.store_id = ? AND si.product_id = ? LIMIT 1");
+            if(!$inventory_stmt){
+                return json_encode(array('status' => 'failed', 'msg' => 'Unable to validate inventory.'));
+            }
+            $inventory_stmt->bind_param('ii', $store_id, $product_id);
+            $inventory_stmt->execute();
+            $inventory_result = $inventory_stmt->get_result();
+            $inventory = $inventory_result ? $inventory_result->fetch_assoc() : null;
+            $inventory_stmt->close();
+            if(!$inventory){
+                return json_encode(array('status' => 'failed', 'msg' => 'A selected product is not available in the chosen store.'));
+            }
+            if((float) $inventory['quantity'] < $quantity){
+                return json_encode(array('status' => 'failed', 'msg' => 'Insufficient stock for ' . $inventory['name'] . ' in the selected store.'));
+            }
+            $line_items[] = array(
+                'product_id' => $product_id,
+                'quantity' => $quantity,
+                'price' => $price
+            );
         }
-        return json_encode($resp);
+
+        $receipt_no = $this->generate_receipt_no();
+        $this->db->begin_transaction();
+
+        try{
+            if($customer_id === null){
+                $transaction_stmt = $this->db->prepare("INSERT INTO `transaction_list` (`receipt_no`, `subtotal`, `total`, `discount_amount`, `points_earned`, `points_redeemed`, `tendered_amount`, `change`, `customer_id`, `store_id`, `user_id`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)");
+                if(!$transaction_stmt){
+                    throw new Exception('Unable to save transaction header.');
+                }
+                $transaction_stmt->bind_param('sdddddddii', $receipt_no, $subtotal, $total, $discount_amount, $points_earned, $points_redeemed, $tendered_amount, $change, $store_id, $user_id);
+                $saved = $transaction_stmt->execute();
+                $transaction_stmt->close();
+            }else{
+                $transaction_stmt = $this->db->prepare("INSERT INTO `transaction_list` (`receipt_no`, `subtotal`, `total`, `discount_amount`, `points_earned`, `points_redeemed`, `tendered_amount`, `change`, `customer_id`, `store_id`, `user_id`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                if(!$transaction_stmt){
+                    throw new Exception('Unable to save transaction header.');
+                }
+                $transaction_stmt->bind_param('sddddddiiii', $receipt_no, $subtotal, $total, $discount_amount, $points_earned, $points_redeemed, $tendered_amount, $change, $customer_id, $store_id, $user_id);
+                $saved = $transaction_stmt->execute();
+                $transaction_stmt->close();
+            }
+            if(!$saved){
+                throw new Exception('Saving new transaction failed.');
+            }
+
+            $transaction_id = (int) $this->db->insert_id;
+            $item_stmt = $this->db->prepare("INSERT INTO `transaction_items` (`transaction_id`,`product_id`,`quantity`,`price`) VALUES (?,?,?,?)");
+            if(!$item_stmt){
+                throw new Exception('Unable to save transaction items.');
+            }
+            foreach($line_items as $item){
+                $item_stmt->bind_param('iidd', $transaction_id, $item['product_id'], $item['quantity'], $item['price']);
+                if(!$item_stmt->execute()){
+                    $item_stmt->close();
+                    throw new Exception('Unable to save one or more transaction items.');
+                }
+                $inventory_update = $this->adjust_store_inventory($store_id, $item['product_id'], -1 * $item['quantity']);
+                if(!$inventory_update['status']){
+                    $item_stmt->close();
+                    throw new Exception($inventory_update['msg']);
+                }
+            }
+            $item_stmt->close();
+
+            if($customer_id && $points_redeemed > 0){
+                $redeem_stmt = $this->db->prepare("INSERT INTO loyalty_points (`customer_id`,`transaction_id`,`points`,`entry_type`,`remarks`) VALUES (?, ?, ?, 'redeem', ?)");
+                if(!$redeem_stmt){
+                    throw new Exception('Unable to save redeemed loyalty points.');
+                }
+                $redeem_points = -1 * abs($points_redeemed);
+                $redeem_remarks = 'Points redeemed during sale #' . $receipt_no;
+                $redeem_stmt->bind_param('iids', $customer_id, $transaction_id, $redeem_points, $redeem_remarks);
+                if(!$redeem_stmt->execute()){
+                    $redeem_stmt->close();
+                    throw new Exception('Unable to save redeemed loyalty points.');
+                }
+                $redeem_stmt->close();
+            }
+
+            if($customer_id && $points_earned > 0){
+                $earn_stmt = $this->db->prepare("INSERT INTO loyalty_points (`customer_id`,`transaction_id`,`points`,`entry_type`,`remarks`) VALUES (?, ?, ?, 'earn', ?)");
+                if(!$earn_stmt){
+                    throw new Exception('Unable to save earned loyalty points.');
+                }
+                $earn_remarks = 'Points earned from sale #' . $receipt_no;
+                $earn_stmt->bind_param('iids', $customer_id, $transaction_id, $points_earned, $earn_remarks);
+                if(!$earn_stmt->execute()){
+                    $earn_stmt->close();
+                    throw new Exception('Unable to save earned loyalty points.');
+                }
+                $earn_stmt->close();
+            }
+
+            $staff_stmt = $this->db->prepare("SELECT staff_id FROM staff_profiles WHERE user_id = ? LIMIT 1");
+            if($staff_stmt){
+                $staff_stmt->bind_param('i', $user_id);
+                $staff_stmt->execute();
+                $staff_result = $staff_stmt->get_result();
+                $staff_profile = $staff_result ? $staff_result->fetch_assoc() : null;
+                $staff_stmt->close();
+                if($staff_profile){
+                    $staff_id = (int) $staff_profile['staff_id'];
+                    $metric_date = date('Y-m-d');
+                    $metric_stmt = $this->db->prepare("INSERT INTO performance_metrics (`staff_id`,`store_id`,`metric_date`,`sales_amount`,`transactions_count`,`attendance_score`,`notes`) VALUES (?, ?, ?, ?, 1, 0, 'Auto-generated from POS sale') ON DUPLICATE KEY UPDATE `sales_amount` = `sales_amount` + VALUES(`sales_amount`), `transactions_count` = `transactions_count` + 1");
+                    if($metric_stmt){
+                        $metric_stmt->bind_param('iisd', $staff_id, $store_id, $metric_date, $total);
+                        $metric_stmt->execute();
+                        $metric_stmt->close();
+                    }
+                }
+            }
+
+            $this->db->commit();
+            $_SESSION['flashdata']['type'] = 'success';
+            $_SESSION['flashdata']['msg'] = 'Transaction successfully saved.';
+            return json_encode(array(
+                'status' => 'success',
+                'msg' => 'Transaction successfully saved.',
+                'transaction_id' => $transaction_id
+            ));
+        }catch(Exception $e){
+            $this->db->rollback();
+            return json_encode(array(
+                'status' => 'failed',
+                'msg' => $e->getMessage(),
+                'error' => $this->db->error
+            ));
+        }
     }
     function delete_transaction(){
         extract($_POST);
