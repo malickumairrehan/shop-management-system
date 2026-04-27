@@ -1,0 +1,191 @@
+@import url('https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;700&display=swap');
+
+@font-face {
+    font-family: 'Jameel Noori Nastaleeq';
+    src: local('Jameel Noori Nastaleeq'),
+         local('Jameel Noori Nastaleeq Regular'),
+         url('../assets/fonts/JameelNooriNastaleeq.woff2') format('woff2'),
+         url('../assets/fonts/JameelNooriNastaleeq.woff') format('woff'),
+         url('../assets/fonts/JameelNooriNastaleeq.ttf') format('truetype');
+    font-display: swap;
+}
+
+:root {
+    --urdu-font-family: 'Jameel Noori Nastaleeq', 'Noto Nastaliq Urdu', serif;
+    --receipt-width-mm: 80mm;
+    --receipt-font-size: 12px;
+    --receipt-line-height: 1.35;
+    --receipt-urdu-line-height: 2;
+}
+
+.urdu-text,
+.urdu-font {
+    font-family: var(--urdu-font-family);
+    line-height: var(--receipt-urdu-line-height);
+}
+
+.rtl-text,
+.urdu-text {
+    direction: rtl;
+    text-align: right;
+}
+
+body.urdu-ui {
+    font-family: var(--urdu-font-family);
+    direction: rtl;
+    text-align: right;
+}
+
+body.urdu-ui .navbar,
+body.urdu-ui .card,
+body.urdu-ui .modal-content,
+body.urdu-ui .table,
+body.urdu-ui .form-control,
+body.urdu-ui .form-select,
+body.urdu-ui .dropdown-menu {
+    font-family: var(--urdu-font-family);
+}
+
+body.urdu-ui .dropdown-menu,
+body.urdu-ui .table th,
+body.urdu-ui .table td,
+body.urdu-ui label,
+body.urdu-ui .card-title,
+body.urdu-ui .modal-title {
+    text-align: right;
+}
+
+.product-name-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+}
+
+.product-name-stack .product-name-urdu {
+    font-family: var(--urdu-font-family);
+    direction: rtl;
+    text-align: right;
+    line-height: 1.9;
+}
+
+.receipt-shell {
+    width: min(100%, 320px);
+    margin: 0 auto;
+    background: #fff;
+    color: #000;
+    padding: 0.35rem;
+    font-size: var(--receipt-font-size);
+    line-height: var(--receipt-line-height);
+}
+
+.receipt-shell.thermal-width {
+    width: var(--receipt-width-mm);
+    max-width: var(--receipt-width-mm);
+}
+
+.receipt-header,
+.receipt-footer {
+    text-align: center;
+}
+
+.receipt-divider {
+    border-top: 1px dashed #000;
+    margin: 0.35rem 0;
+}
+
+.receipt-meta {
+    display: grid;
+    gap: 0.2rem;
+    font-size: 11px;
+}
+
+.receipt-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.35rem;
+}
+
+.receipt-row .label {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.receipt-row .value {
+    flex: 0 0 auto;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.receipt-items {
+    display: grid;
+    gap: 0.35rem;
+}
+
+.receipt-item-name {
+    font-weight: 600;
+}
+
+.receipt-item-name.urdu-text {
+    font-weight: 700;
+}
+
+.receipt-summary .receipt-row {
+    font-weight: 700;
+}
+
+.receipt-total {
+    font-size: 14px;
+}
+
+.receipt-print-actions {
+    gap: 0.5rem;
+}
+
+@media print {
+    html,
+    body {
+        background: #fff !important;
+        width: var(--receipt-width-mm);
+        max-width: var(--receipt-width-mm);
+        margin: 0;
+        padding: 0;
+        font-size: var(--receipt-font-size);
+    }
+
+    body * {
+        visibility: hidden;
+    }
+
+    .print-scope,
+    .print-scope * {
+        visibility: visible;
+    }
+
+    .print-scope {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: var(--receipt-width-mm);
+        max-width: var(--receipt-width-mm);
+        margin: 0;
+        padding: 0;
+        box-shadow: none !important;
+    }
+
+    .receipt-shell {
+        width: var(--receipt-width-mm);
+        max-width: var(--receipt-width-mm);
+        padding: 0.25rem;
+        font-size: var(--receipt-font-size);
+        line-height: var(--receipt-line-height);
+    }
+
+    .receipt-shell .urdu-text {
+        line-height: var(--receipt-urdu-line-height);
+    }
+
+    .receipt-print-actions {
+        display: none !important;
+    }
+}

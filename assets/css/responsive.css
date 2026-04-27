@@ -1,0 +1,180 @@
+@media (max-width: 1023.98px) {
+    .app-topbar {
+        padding: 0.85rem;
+    }
+
+    .app-topbar-inner {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .app-topbar-start,
+    .app-topbar-end,
+    .page-toolbar,
+    .page-toolbar-actions,
+    .page-toolbar-filters,
+    .surface-panel-header {
+        width: 100%;
+    }
+
+    .app-topbar-end {
+        justify-content: space-between;
+    }
+
+    .app-profile-chip {
+        width: 100%;
+        justify-content: space-between;
+    }
+}
+
+@media (max-width: 767.98px) {
+    html {
+        font-size: 15px;
+    }
+
+    .app-content-wrap {
+        padding: 0.8rem;
+    }
+
+    .card-header,
+    .card-body,
+    .surface-panel-header,
+    .surface-panel-body,
+    .modal-body {
+        padding-left: 0.9rem !important;
+        padding-right: 0.9rem !important;
+    }
+
+    .page-hero {
+        padding: 1.1rem;
+    }
+
+    .btn,
+    .btn-sm {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .btn-group {
+        width: 100%;
+        display: grid;
+        gap: 0.45rem;
+    }
+
+    .btn-group > .btn,
+    .btn-group > .dropdown-toggle {
+        width: 100%;
+    }
+
+    .table-responsive-stack,
+    .table-responsive-stack .table,
+    .table-responsive-stack thead,
+    .table-responsive-stack tbody,
+    .table-responsive-stack th,
+    .table-responsive-stack td,
+    .table-responsive-stack tr {
+        display: block;
+        width: 100%;
+    }
+
+    .table-responsive-stack thead {
+        display: none;
+    }
+
+    .table-responsive-stack tbody {
+        display: grid;
+        gap: 0.9rem;
+    }
+
+    .table-responsive-stack tr {
+        padding: 0.9rem;
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        border-radius: 1rem;
+        background: #fff;
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.05);
+    }
+
+    .table-responsive-stack td {
+        display: flex;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.5rem 0;
+        border: 0 !important;
+        text-align: right !important;
+    }
+
+    .table-responsive-stack td::before {
+        content: attr(data-label);
+        flex: 0 0 42%;
+        text-align: left;
+        font-size: 0.74rem;
+        font-weight: 700;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--color-muted);
+    }
+
+    body.urdu-ui .table-responsive-stack td::before {
+        text-align: right;
+    }
+
+    .table-responsive-stack td > * {
+        max-width: 58%;
+    }
+
+    .table-responsive-stack .btn-group,
+    .table-responsive-stack .dropdown-menu {
+        width: 100%;
+    }
+
+    .table-responsive-stack .text-center,
+    .table-responsive-stack .text-end {
+        justify-content: space-between !important;
+    }
+
+    .sales-workspace,
+    .sales-panel,
+    .analytics-grid,
+    .page-grid-two,
+    .split-layout,
+    .sales-meta-grid,
+    .dashboard-grid {
+        grid-template-columns: 1fr !important;
+    }
+
+    .sales-catalog-body .table,
+    .sales-cart-body .table {
+        min-width: 640px;
+    }
+
+    .sales-summary-value {
+        min-width: 5.8rem;
+        font-size: 0.92rem;
+    }
+
+    .modal-dialog.large,
+    .modal-dialog.mid-large,
+    .modal-dialog.modal-md {
+        width: calc(100% - 1rem) !important;
+        max-width: unset !important;
+        margin: 0.5rem auto;
+    }
+}
+
+@media (max-width: 479.98px) {
+    .app-brand-title {
+        font-size: 0.92rem;
+    }
+
+    .app-page-title {
+        font-size: 1.05rem;
+    }
+
+    .app-profile-meta {
+        display: none;
+    }
+
+    .trend-bar-wrap {
+        min-width: 2.2rem;
+    }
+}

@@ -5,7 +5,12 @@ ensure_authenticated($conn);
 $transaction_id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
 $transaction = null;
 if($transaction_id > 0){
-    $stmt = $conn->prepare("SELECT * FROM `transaction_list` WHERE `transaction_id` = ? LIMIT 1");
+    $stmt = $conn->prepare("SELECT tl.*, c.name as customer_name, c.customer_code, s.name as store_name, u.fullname as cashier_name
+        FROM `transaction_list` tl
+        LEFT JOIN customers c ON c.customer_id = tl.customer_id
+        LEFT JOIN stores s ON s.store_id = tl.store_id
+        LEFT JOIN user_list u ON u.user_id = tl.user_id
+        WHERE tl.`transaction_id` = ? LIMIT 1");
     if($stmt){
         $stmt->bind_param('i', $transaction_id);
         $stmt->execute();
@@ -64,6 +69,20 @@ if($item_stmt){
                 <span class="label">Date & Time</span>
                 <span class="value"><?php echo date("Y-m-d h:i A", strtotime($transaction['date_added'])) ?></span>
             </div>
+            <div class="receipt-row">
+                <span class="label">Store</span>
+                <span class="value"><?php echo htmlspecialchars($transaction['store_name'] ?: 'Main Store', ENT_QUOTES) ?></span>
+            </div>
+            <div class="receipt-row">
+                <span class="label">Cashier</span>
+                <span class="value"><?php echo htmlspecialchars($transaction['cashier_name'] ?: 'N/A', ENT_QUOTES) ?></span>
+            </div>
+            <?php if(!empty($transaction['customer_name'])): ?>
+            <div class="receipt-row">
+                <span class="label">Customer</span>
+                <span class="value"><?php echo htmlspecialchars($transaction['customer_code'] . ' - ' . $transaction['customer_name'], ENT_QUOTES) ?></span>
+            </div>
+            <?php endif; ?>
         </div>
 
         <div class="receipt-divider"></div>
@@ -94,16 +113,32 @@ if($item_stmt){
         <div class="receipt-summary">
             <div class="receipt-row">
                 <span class="label">Subtotal</span>
-                <span class="value"><?php echo format_num($transaction['total'], 2) ?></span>
+                <span class="value"><?php echo format_num($transaction['subtotal'] > 0 ? $transaction['subtotal'] : $transaction['total'], 2) ?></span>
+            </div>
+            <div class="receipt-row">
+                <span class="label">Discount</span>
+                <span class="value"><?php echo format_num($transaction['discount_amount'], 2) ?></span>
             </div>
             <div class="receipt-row">
                 <span class="label">Tax (12%)</span>
-                <span class="value"><?php echo format_num($transaction['total'] * .12, 2) ?></span>
+                <span class="value"><?php echo format_num(($transaction['subtotal'] > 0 ? $transaction['subtotal'] : $transaction['total']) * .12, 2) ?></span>
             </div>
             <div class="receipt-row receipt-total">
                 <span class="label">TOTAL</span>
                 <span class="value"><?php echo format_num($transaction['total'], 2) ?></span>
             </div>
+            <?php if((float) $transaction['points_redeemed'] > 0): ?>
+            <div class="receipt-row">
+                <span class="label">Points Redeemed</span>
+                <span class="value"><?php echo format_num($transaction['points_redeemed']) ?></span>
+            </div>
+            <?php endif; ?>
+            <?php if((float) $transaction['points_earned'] > 0): ?>
+            <div class="receipt-row">
+                <span class="label">Points Earned</span>
+                <span class="value"><?php echo format_num($transaction['points_earned']) ?></span>
+            </div>
+            <?php endif; ?>
             <div class="receipt-row">
                 <span class="label">Tendered</span>
                 <span class="value"><?php echo format_num($transaction['tendered_amount'], 2) ?></span>
