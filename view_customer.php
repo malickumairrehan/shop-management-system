@@ -1,5 +1,6 @@
 <?php
 require_once('auth.php');
+require_once(__DIR__ . '/modules/services/CustomerService.php');
 ensure_authenticated($conn);
 if(!has_permission('customers.view')){
     exit('<div class="alert alert-danger mb-0">You are not authorized to view customers.</div>');

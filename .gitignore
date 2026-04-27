@@ -1,25 +1,14 @@
-# CakePHP 3
+.env
+.upstream/
 
-/vendor/*
-/config/app.php
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
 
-/tmp/cache/models/*
-!/tmp/cache/models/empty
-/tmp/cache/persistent/*
-!/tmp/cache/persistent/empty
-/tmp/cache/views/*
-!/tmp/cache/views/empty
-/tmp/sessions/*
-!/tmp/sessions/empty
-/tmp/tests/*
-!/tmp/tests/empty
-
-/logs/*
-!/logs/empty
-
-# CakePHP 2
-
-/app/tmp/*
-/app/Config/core.php
-/app/Config/database.php
-/vendors/*
+# Runtime / cache
+*.cache
+*.tmp
+*.bak
